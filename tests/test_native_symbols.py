@@ -285,6 +285,41 @@ class NativeSymbols(unittest.TestCase):
         self.assertEqual((calls[0]['source'],calls[0]['target']),(node['id'],node['id']))
         self.assertFalse(calls[0].get('internal_to_owner',False))
 
+    def test_module_coverage_counts_enums_reached_through_another_modules_unit(self):
+        (self.other / 'Utility.h').write_text('enum class Mode { Ready, Done };\n')
+        self.source.write_text('#include "Utility.h"\nint UseMode() { return int(Mode::Ready); }\n')
+        run = self.root / 'workspace/targets/sample/runs/run'
+        run.mkdir(parents=True)
+        target = {'project_file': str(self.project), 'engine_root': str(self.engine)}
+        chosen = {'name': 'SampleEditor', 'configuration': 'Development', 'build_context': {'selection': 'receipt'}}
+        installed = {'library': os.environ['LANIAKEA_TEST_LIBCLANG'], 'resources': self.root, 'manifest': {}}
+        built, _ = graph.build(self.project, self.engine, self.exported)
+
+        def build_actions(_engine, project, _name, _configuration, _out, workspace):
+            compiler.project_copy.check(project, workspace)
+            source = Path(project).parent / 'Source/Sample/Calls.cpp'
+            include = source.parent.parent / 'SampleUtility'
+            return {'Actions': [{'Type': 'Compile', 'WorkingDirectory': str(source.parent),
+                                 'CommandArguments': subprocess.list2cmdline(['/std:c++20', '/I', str(include), str(source)])}]}
+
+        with patch.object(compiler.tools, 'load', return_value=installed), \
+                patch.object(ubt, 'export', return_value=self.exported), \
+                patch.object(ubt, 'build_actions', side_effect=build_actions):
+            result, coverage = compiler.extract(target, run, built, self.exported, chosen, self.root)
+        schema.validate(result)
+        nodes = {node['id']: node for node in result['nodes']}
+        utility = nodes['module:SampleUtility']['attrs']
+        enum = next(node for node in nodes.values() if node['level'] == 'enum')
+        self.assertEqual(enum['parent'], 'module:SampleUtility')
+        self.assertEqual({node['label'] for node in nodes.values() if node['parent'] == enum['id']}, {'Ready', 'Done'})
+        self.assertEqual(coverage['units'], 1)
+        self.assertEqual(utility['compiler_units'], 0)
+        self.assertEqual(utility['compiler_analysis'], 'declarations reached through other compiled modules')
+        self.assertEqual((utility['indexed_enums'], utility['indexed_enumerators']), (1, 2))
+        self.assertEqual([utility[key] for key in ('indexed_classes', 'indexed_functions', 'indexed_namespaces')], [0, 0, 0])
+        sample = nodes['module:Sample']['attrs']
+        self.assertEqual((sample['compiler_units'], sample['indexed_functions']), (1, 1))
+
     def test_nested_enums_and_values_keep_their_owners_and_references(self):
         header = self.directory / 'Public/Mode.h'
         header.parent.mkdir()

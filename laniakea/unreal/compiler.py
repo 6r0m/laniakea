@@ -163,14 +163,15 @@ def extract(target, run_dir, built, exported, chosen, tools_dir):
         if module:
             units["module:" + module] = units.get("module:" + module, 0) + 1
     for node in result["nodes"]:
-        if node["level"] not in {"namespace", "class", "function"}:
+        level = node["level"]
+        if level not in symbols.LEVELS:
             continue
         parent = node["parent"]
         while parent and nodes[parent]["level"] != "module":
             parent = nodes[parent]["parent"]
         if parent:
-            values = counts.setdefault(parent, {"namespace": 0, "class": 0, "function": 0})
-            values[node["level"]] += 1
+            values = counts.setdefault(parent, {})
+            values[level] = values.get(level, 0) + 1
     for node in result["nodes"]:
         if node["level"] == "module" and not node["boundary"]:
             attrs = node.setdefault("attrs", {})
@@ -178,6 +179,8 @@ def extract(target, run_dir, built, exported, chosen, tools_dir):
             attrs["indexed_classes"] = values.get("class", 0)
             attrs["indexed_functions"] = values.get("function", 0)
             attrs["indexed_namespaces"] = values.get("namespace", 0)
+            attrs["indexed_enums"] = values.get("enum", 0)
+            attrs["indexed_enumerators"] = values.get("enumerator", 0)
             attrs["compiler_units"] = units.get(node["id"], 0)
             attrs["compiler_analysis"] = ("outside current target" if node["status"] != "in-target" else
                 "declarations reached by native target compilation" if attrs["compiler_units"] else

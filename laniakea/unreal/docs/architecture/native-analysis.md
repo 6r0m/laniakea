@@ -156,6 +156,8 @@ error, changed tool identity or copy-fidelity failure aborts publication and ret
 Compressed batch files close before their consumers normalize them, so a rejected batch cannot hold a Windows file
 handle that prevents the run from being marked failed or masks the original diagnostic.
 Module-level exploration remains available without requesting symbols, with explicit missing-symbol coverage.
+Native module coverage counts published namespaces, classes, functions, enums and enum values by their recorded module
+owner. A header-only module can have observed declarations with zero compiled units when another module includes it.
 
 Native acceptance distinguishes execution, diagnostics, symbol ownership and relationship correctness. Synthetic compiler
 controls cover calls versus references, inheritance, overrides and source coordinates. A selected real-project proof path
