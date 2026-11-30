@@ -31,9 +31,10 @@ Missing file provenance falls back to the recorded semantic representative, with
 Semantic scopes spanning files remain intact; only uniformly observed files wrap an entire scope.
 Public headers form preferred file entry points. Implementation regions are organizational backgrounds, always open
 inside an open enclosing scope, and never wire endpoints. Concrete private headers, implementation files and actual
-source folders remain individually explorable. Source visibility and C++ access remain separate; restricted members
-have a subdued glyph and their recorded access in inspection. Enums, individual fields and statements retain the
-profile's explicit coverage limits.
+source folders remain individually explorable. Source visibility and C++ access remain separate. Restricted members
+have a subdued glyph and their recorded access in inspection. Types and enums expose their recorded direct members in
+Details and when expanded. The callable count describes navigable members. Individual fields and statements retain
+the profile's explicit coverage limits.
 
 Declaration and implementation files provide alternative navigation routes to one symbol. File inspection lists
 bounded batches of recorded declarations/definitions and focuses the existing symbol in its semantic owner. It never
@@ -43,8 +44,10 @@ their recorded semantic grouping and expose coverage through existing inspection
 Navigation-only files without contained symbols have no independent drag position; their definition links reach
 the existing, arrangeable symbols. Files containing real symbols retain subtree dragging through those canonical pins.
 When a namespace spans files, the module's catalog and namespace-local file contexts describe the same recorded files.
-Wires follow the file context that is currently visible. A redundant catalog entry disappears only when all its
-recorded members are covered by visible contexts and no wire or explicit inspection still needs it. Contextual file
+Contextual file symbol lists include recorded declarations and definitions from the same semantic scope. This includes
+definitions whose stars appear under a separate header. Wires follow the file context that is currently visible. A
+redundant catalog entry disappears only when all its recorded members are covered by visible contexts and no wire or
+explicit inspection still needs it. Contextual file
 inspection counts and pages only the references belonging to that context; the catalog retains whole-file provenance.
 Wheel zoom, double-click and the file's inspection control enter a unique recorded file context before following
 individual definitions. Without such a context, navigation follows a single recorded definition, or its common type
@@ -116,7 +119,8 @@ Renderer replacement and flight completion deliberately skip that cancellation r
 releases the flight, restores framing and surfaces the error; stale cleanup cannot release a newer flight. A completed
 flight commits the exact destination and history once. An interrupted flight leaves the user's new camera action in
 place and never snaps back. Selection survives intermediate projection refreshes and is revalidated against the final
-projection; inspection that depends on the destination is applied when the flight reaches it. A graph resize shifts an
+projection. Explicit destinations stay in the arrival projection so inspection can open even when the fitted viewport
+would fold their ancestors. The inspected leaf stays admitted while it is the active scope. A graph resize shifts an
 active flight's start and target pan with the same centre delta used by `resizeMap()`. Reduced motion uses the existing
 immediate path. The existing hover and selection state
 owners in [Tracing and inspection](inspection-review.md#tracing-and-inspection) remain unchanged.
@@ -136,11 +140,11 @@ CSS drives the effect along the geometry used by wire hit testing.
 
 ## Source organization
 
-Profiles may annotate source partitions and owners that expose source sections. The viewer folds marked implementation
-branches into derived source regions, with their recorded subfolders inside. Public or unclassified branches stay
-visible. Shared semantic scopes retain their identity; their private branches can fold without assigning the scope to
-one public type. Regions use rounded boxes and inspection identifies them as source organization; dashed status
-continues to mean outside the analysed target.
+Profiles may annotate source partitions and owners that expose source sections. The viewer groups each recorded
+partition in a labeled, always-open region, including inside a shared namespace. Real subfolders keep their names
+within those regions, so `Public/Relay` and `Private/Relay` have separate labeled blocks. A namespace already inside
+a partition reuses that context. Unclassified branches stay visible alongside the regions. Up and outward wheel zoom
+skip the region headings. Regions use rounded boxes, and dashed status continues to mean outside the analysed target.
 
 A recorded header location adds a file constellation between an existing owner and its declarations. Several types
 in one header fold together; class members remain inside their class, including definitions located in implementation
@@ -155,10 +159,9 @@ indexes include these regions, while exact paging queries existing canonical ref
 or additional authoritative graph is published. Bookmarks keep canonical scope addresses; browser scene state retains
 region expansion and navigation. Older runs without the optional annotations retain their original presentation.
 
-File catalogs expose named, always-open interface and implementation sections from their recorded partitions. Automatic
-placement gives each section a separate band and packs its files across the available width. The section is organization,
-not a dependency endpoint; references still resolve to concrete files or revealed C++ entities. Recorded partition labels
-remain authoritative: a source region is not proof that a declaration is an abstract interface.
+File catalogs use the same sections. When a scope contains only source regions, automatic placement gives each
+section a separate band and packs its files across the available width. References resolve to concrete files or revealed
+code entities. Recorded partition labels describe source organization independently of a declaration's type.
 Sibling file captions may omit a long common identifier prefix at a word boundary. Full filenames, source paths and
 reference identities remain available in hover and inspection; the shortened caption is presentation only and takes
 priority over the full filename on the canvas.
@@ -273,7 +276,7 @@ style propagation and preserving their world geometry when children leave the vi
 dragging its visible label moves the constellation. Ordinary stars and their visible labels remain draggable.
 Node icons identify recorded kinds independently of grouping, access, external status and reference direction. Component
 blocks identify modules; puzzle pieces identify plugins; scope brackets with colons identify namespaces; C/S/U identify
-classes, structs and unions; callable, lambda and field glyphs distinguish code details. Files use document glyphs,
+classes, structs, unions and enums. Separate glyphs distinguish enum values, callables, lambdas and fields. Files use document glyphs,
 folders use folder glyphs, and source sections use stacked layers. Unrecognized kinds retain a generic entity icon.
 These are Laniakea's programming conventions, not a claim of UML conformance. The keyboard-accessible Type icons key
 provides the complete vocabulary. Names, kinds and coverage remain available through inspection and the accessible list.

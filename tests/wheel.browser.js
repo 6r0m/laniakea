@@ -94,5 +94,33 @@ async page=>{
   const immediate=await result();
   check(new Set(immediate.frames.map(f=>f.zoom)).size===2&&close(immediate.frames.at(-1).zoom,Math.exp(.216)),
     'Reduced motion must apply one immediate wheel step');
-  return {notchFrames:levels.length,retargeted:true,portal:true,reversal:true,reducedMotion:true};
+
+  await page.evaluate(()=>flyToNode('class'));await settle();
+  const details=page.getByRole('tab',{name:'Details',exact:true});
+  if(await details.getAttribute('aria-selected')!=='true')await details.click();
+  await page.getByRole('heading',{name:'Members (1)',exact:true}).waitFor();
+  const member=page.getByRole('button',{name:'ReceiptContract::Build',exact:true});
+  await member.focus();await page.keyboard.press('Enter');await settle();
+  check(await page.evaluate(()=>state.selection?.id==='method'&&state.cy.getElementById('method').length===1),
+    'Opening the recorded member did not reveal its one class-owned star');
+
+  await page.setViewportSize({width:800,height:500});
+  await page.waitForFunction(()=>state.mapSize.width===$('graph').getBoundingClientRect().width&&
+    state.mapSize.height===$('graph').getBoundingClientRect().height);
+  for(const reducedMotion of ['no-preference','reduce']){
+    await page.emulateMedia({reducedMotion});
+    await page.evaluate(()=>flyToNode('class'));await settle();
+    if(await details.getAttribute('aria-selected')!=='true')await details.click();
+    await member.focus();await page.keyboard.press('Enter');await settle();
+    const inspected=()=>page.evaluate(()=>state.scopeShard.scope==='method'&&state.selection?.id==='method'&&
+      state.cy.getElementById('method').visible()&&!$('details').hidden);
+    check(await inspected(),`The short viewport lost the member on arrival (${reducedMotion})`);
+    await page.evaluate(()=>refreshViewport());
+    check(await inspected(),`Refreshing the viewport lost the inspected member (${reducedMotion})`);
+    await page.locator('#clear').click();
+    await page.evaluate(()=>refreshViewport());
+    check(await page.evaluate(()=>!state.selection&&$('details').hidden&&!state.viewportCut.force.includes('method')),
+      'Clearing inspection kept forcing the member into the viewport');
+  }
+  return {notchFrames:levels.length,retargeted:true,portal:true,reversal:true,reducedMotion:true,memberNavigation:true};
 }

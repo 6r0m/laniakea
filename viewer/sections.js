@@ -25,10 +25,10 @@ const SourceSections=(()=>{
       }else if(!file)file=node.source;
       commonFiles.set(node.id,file);return file;
     };
-    const region=(owner,partition)=>{
+    const region=(owner,partition,first=0)=>{
       const path=partition.folders||[];
       let parent=owner.id;
-      for(let depth=0;depth<=path.length;depth++){
+      for(let depth=first;depth<=path.length;depth++){
         const id=prefix+JSON.stringify([owner.id,partition.id,...path.slice(0,depth)]);
         if(!nodes.has(id)){
           nodes.set(id,{id,parent,label:depth?path[depth-1]:partition.label,level:'source-group',
@@ -48,20 +48,9 @@ const SourceSections=(()=>{
         if(typeof partition.id!=='string'||!partition.id||typeof partition.collapsed!=='boolean'||
           !Array.isArray(partition.folders)||partition.folders.some(p=>typeof p!=='string'||!p)||
           typeof partition.label!=='string')throw Error('Invalid source partition');
-        let parent=owner.id;
         const inherited=owner.attrs.source_partition;
         const common=inherited?.id===partition.id&&inherited.folders.every((name,i)=>partition.folders[i]===name);
-        const first=common?inherited.folders.length+1:partition.collapsed?0:1;
-        for(let depth=first;depth<=partition.folders.length;depth++){
-          const path=partition.folders.slice(0,depth),id=prefix+JSON.stringify([owner.id,partition.id,...path]);
-          if(!nodes.has(id)){
-            nodes.set(id,{id,parent,label:depth?path.at(-1):partition.label,level:'source-group',
-              boundary:owner.boundary,status:owner.status,attrs:{presentation_group:true,source_region:depth===0,source_owner:owner.id,
-                source_private:partition.collapsed,source_context:depth?path.join(' / '):partition.label}});
-            parents.set(id,parent);
-          }
-          parent=id;
-        }
+        let parent=region(owner,partition,common?inherited.folders.length+1:0);
         const file=commonFile(child);
         if(file!==undefined&&(typeof file?.root!=='string'||!file.root||typeof file?.path!=='string'||!file.path))
           throw Error('Invalid source file partition');
@@ -140,8 +129,12 @@ const SourceSections=(()=>{
     for(const [id,catalog] of contextFiles){
       if(id===catalog)continue;
       const source=nodes.get(catalog).attrs,attrs=nodes.get(id).attrs;
-      for(const field of ['source_declarations','source_definitions'])
-        attrs[field]=(source[field]||[]).filter(symbol=>paths.get(symbol).includes(id));
+      for(const field of ['source_declarations','source_definitions']){
+        attrs[field]=(source[field]||[]).filter(symbol=>{
+          const path=paths.get(symbol);
+          return path.includes(id)||path.findLast(owner=>owner!==symbol&&nodes.get(owner).attrs?.source_sections)===attrs.source_owner;
+        });
+      }
     }
     for(const catalog of catalogs){
       if((children.get(catalog)||[]).length)continue;

@@ -18,7 +18,7 @@ The **map** shows where relationships and findings occur and lets you follow the
 | Check | What it uses | What it records |
 |---|---|---|
 | **Module architecture** | Unreal Build Tool target discovery (`QueryTargets`) and evaluated rules (`JsonExport`), plus project and plugin descriptors | Project, plugin and module ownership, build dependencies and declared plugin requirements. This is the foundation of every published map. [Build extraction](laniakea/unreal/docs/architecture/build-extraction.md) |
-| **C++ usage and references** | Optional LLVM **libclang** indexing from a successful build receipt and isolated compiler inputs | Namespaces, classes, callables, source locations, statically resolved calls, type and function references, inheritance and overrides. [Native C++ analysis](laniakea/unreal/docs/architecture/native-analysis.md) |
+| **C++ usage and references** | Optional LLVM **libclang** indexing from a successful build receipt and isolated compiler inputs | Namespaces, classes, callables, enums and their values, source locations, statically resolved calls, references, inheritance and overrides. [Native C++ analysis](laniakea/unreal/docs/architecture/native-analysis.md) |
 | **Duplicated code** | Optional **PMD CPD** over the selected C++ source corpus | Strict matching token sequences and exact source ranges. Comments or line layout can differ. Inactive code and intentional repetition can appear in matches. [Duplication acquisition](laniakea/unreal/docs/architecture/source-duplication.md) |
 
 **Checks** shows what was recorded for the map on screen. For optional checks, **Auto** uses available prerequisites,
@@ -33,7 +33,7 @@ coverage states. Check completion describes evidence availability. Review report
 
 - **Zoom through ownership.** Wheel zoom follows the pointer and reveals nearby detail. Open constellations to
   move from project branches into plugins and modules, then into recorded source files, namespaces, types and
-  callables. The overview groups references by the visible owners and keeps exact references available on demand.
+  callables and enums. The overview groups references by the visible owners and keeps exact references available on demand.
   [Map and navigation](viewer/docs/architecture/map-navigation.md#continuous-map)
 - **Find and open code.** Search names, qualified names, signatures, or source paths. Use breadcrumbs, **Up**, or
   **Fit overview** to return to context. Inspector shows recorded declarations and definitions with source links.

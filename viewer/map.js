@@ -144,19 +144,19 @@ function renderGraph() {
   layout();
 }
 
-function viewportCamera(padding = 220) {
+function viewportCamera(padding = 220, destinations = []) {
   const cy=state.cy,zoom=worldZoom(),pan=cy.pan();
   if(!cy.width() || !cy.height()) return null;
-  const force=[];
-  const scope=state.scopeShard?.scope;
-  if(scope&&scope!==state.universe.root&&(state.universe.expanded.has(scope)||state.universe.fileCovers.has(scope)))force.push(scope);
-  const inspection=state.selection;
+  const force=new Set(destinations),map=state.universe;
+  const scope=state.scopeShard?.scope,inspection=state.selection;
+  if(scope&&scope!==map.root&&(map.expanded.has(scope)||map.fileCovers.has(scope)||
+    inspection?.id===scope&&!map.isGroup(scope)))force.add(scope);
   const exact=inspection?.referenceGroup || inspection?.refs?.length===1&&inspection.id===inspection.refs[0].id;
   const selected=state.pendingReference || (exact ? inspection : null);
   if(selected)for(const id of selected.configurationInspection?[selected.target]:selected.source?[selected.source,selected.target]:[selected.id])
-    if(state.universe.nodes.has(id))force.push(id);
+    if(map.nodes.has(id))force.add(id);
   return {x1:(-pan.x-padding)/zoom,y1:(-pan.y-padding)/zoom,
-    x2:(cy.width()-pan.x+padding)/zoom,y2:(cy.height()-pan.y+padding)/zoom,zoom,force};
+    x2:(cy.width()-pan.x+padding)/zoom,y2:(cy.height()-pan.y+padding)/zoom,zoom,force:[...force]};
 }
 
 function cameraCenter(level, pan, width, height) {
@@ -875,7 +875,7 @@ function declutterLabels() {
 
 function renderIconKey(){
   const entries=[['project','Project'],['plugin','Plugin'],['module','Module'],['namespace','Namespace'],
-    ['class','Class'],['struct','Struct'],['union','Union'],['enum','Enum'],['interface','Interface'],
+    ['class','Class'],['struct','Struct'],['union','Union'],['enum','Enum'],['enumerator','Enum value'],['interface','Interface'],
     ['function','Function / method'],['lambda','Lambda'],['field','Field'],['variable','Variable'],
     ['file','Source file'],['folder','Folder'],['section','Source section'],['entity','Other entity']];
   const ink=css('--fg');

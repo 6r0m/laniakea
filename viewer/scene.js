@@ -58,13 +58,15 @@ function startNavigationFlight(target, options = {}) {
   const startCenter = cameraCenter(start.level, start.pan, cy.width(), cy.height());
   const targetCenter = cameraCenter(destination.level, destination.pan, cy.width(), cy.height());
   const commit = options.commit !== false;
+  const force = Array.isArray(options.force) ? options.force : [];
+  const projectDestination = () => refreshMap(viewportCamera(undefined, force));
 
   if (prefersReducedMotion() || typeof requestAnimationFrame !== 'function') {
     const previous = state.framing;
     state.framing = true;
     try {
       setWorldViewport(destination.level, destination.pan, false);
-      refreshMap();
+      projectDestination();
     } finally {
       state.framing = previous;
     }
@@ -93,7 +95,7 @@ function startNavigationFlight(target, options = {}) {
   state.flight = flight;
   state.framing = true;
   try {
-    const projection=flightProjectionCut(destination,Array.isArray(options.force)?options.force:[]);
+    const projection=flightProjectionCut(destination,force);
     if(projection)refreshMap(projection);
   } catch (error) {
     releaseNavigationFlight(flight, false, false);
@@ -127,7 +129,7 @@ function startNavigationFlight(target, options = {}) {
         cancelAnimationFrame(state.viewportFrame);
         state.viewportFrame = null;
       }
-      refreshMap();
+      projectDestination();
       if (state.selection) renderDetails(state.selection,{reopen:false});
       releaseNavigationFlight(flight, commit, true);
       if (complete) complete();
@@ -415,7 +417,7 @@ function applySemanticZoom(direction, pointer, wheel=null) {
   }
   else {
     if (change.action==='expand') setSceneScope(change.id);
-    else if (map.contains(change.id,state.scopeShard.scope)) setSceneScope(map.viewParents.get(change.id)||map.root);
+    else if (map.contains(change.id,state.scopeShard.scope)) setSceneScope(map.navigationParent(change.id)||map.root);
     unfocus();refreshWheelProjection(wheel);
   }
   return true;
@@ -437,7 +439,7 @@ function toggleGroup(id) {
   rememberView();
   if (map.expanded.has(id) && id !== map.root) {
     map.expanded.delete(id);
-    setSceneScope(map.viewParents.get(id) || map.root);
+    setSceneScope(map.navigationParent(id) || map.root);
     refreshMap();
   } else {
     map.reveal(id); map.expanded.add(id);

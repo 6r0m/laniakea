@@ -87,11 +87,16 @@ declarations retain their existing canonical identity: the map describes declara
 of header-local code in every translation unit. Observed namespace locations select a source within the owning module;
 if none was recorded, no namespace source link is invented. Engine-internal namespace trees are not expanded.
 
-Compiler metadata distinguishes structs, unions, classes, callable kinds and lambdas. Where the API supplies them,
-access, static/virtual/const properties and return/signature context are recorded. Defined types summarize observed
-fields and callables by access after compiler-identity deduplication; fields are not individual stars or part of the
-indexed child count. These summaries are observations, not a complete member inventory. Enum/value, local-variable and
-statement stars are not indexed. Missing metadata on older runs remains unknown.
+Compiler metadata distinguishes structs, unions, classes, enums, enum values, callable kinds and lambdas. Enum values
+belong to the recorded enum, and code references to a value retain that exact endpoint. Externally linked enums use
+their compiler USRs across declarations and definitions. Other enums also use the canonical declaration's logical
+source location to distinguish identical USRs across scopes. Spelling and expansion locations distinguish repeated
+macro uses. For internal linkage, the definition's location takes precedence once indexing has finished, so distinct
+definitions can share a header forward declaration. Repeated observations of a definition in the same header share
+one identity. Where the API supplies them, access, static/virtual/const properties and return/signature context are
+recorded. Defined types summarize observed fields and callables by access after compiler-identity deduplication;
+fields are not individual stars or part of the indexed child count. These summaries are observations, not a complete
+member inventory. Local-variable and statement stars are not indexed. Missing metadata on older runs remains unknown.
 
 Definition promotion preserves the declaration location separately from the definition. Exact target declarations
 retain their own coordinates, independently of the referring call/reference location. Macro scratch locations use the
@@ -128,10 +133,10 @@ unrecorded boundary internals. Native-note absence does not establish exhaustive
 decisions are owned by [architecture review](../../../docs/architecture/review.md); this adapter invokes neither UBT nor native tools.
 
 Native header-tool manifests map generated declarations back to their module, checked against JsonExport ownership.
-Observed class/struct definitions are resolved after the translation unit is parsed. A forward declaration in a
+Observed type definitions are resolved after the translation unit is parsed. A forward declaration in a
 consumer does not acquire ownership of an available Engine or other-module definition. This resolves only types
-already observed by the compiler; it does not index external implementation internals. A definition that changes an
-observed compiler identity refuses publication rather than silently migrating the symbol.
+already observed by the compiler; it does not index external implementation internals. Publication requires the
+definition to match the compiler identity of the observed declaration.
 An unrendered field, local or macro-spelled method first retains its nearest recorded class/function ancestor.
 Only declarations without a retained semantic ancestor fall back to recorded module/provider ownership. Call-site and
 target-declaration provenance remain exact even when the displayed endpoint is an enclosing owner.

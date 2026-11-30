@@ -130,6 +130,7 @@ class Universe {
       ids.every(id=>this.nodes.get(id).parent===parent)?parent:null;
   }
   navigationTarget(id){ return this.fileEntries.get(id)||(this.fileCovers.has(id)?null:this.definitionTarget(id)); }
+  navigationParent(id){ return this.paths.get(id).slice(0,-1).findLast(parent=>!this.regions.has(parent)); }
   zoomReady(id,zoom){ return 2*this.radii.get(id)*zoom>=300; }
   contains(parent, id) { return this.paths.get(id).includes(parent); }
 
@@ -357,7 +358,7 @@ class Universe {
     const bands=attrs?.source_sections&&children.length>0&&children.every(child=>this.regions.has(child));
     if(bands){
       const weights=children.map(child=>Math.max(1,Math.ceil(this.childIds(child).length/3))),sum=weights.reduce((a,b)=>a+b,0);
-      const gap=Math.min(r*0.3,r*0.5/Math.max(1,children.length-1)),height=(1.7*r-gap*(children.length-1))/sum;
+      const gap=Math.min(r*0.42,r*0.5/Math.max(1,children.length-1)),height=(1.7*r-gap*(children.length-1))/sum;
       let y=p.y-r*0.85;
       children.forEach((child,i)=>{
         const h=weights[i]*height;

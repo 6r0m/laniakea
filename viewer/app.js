@@ -319,11 +319,11 @@ async function up() {
   if (!state.shard) return;
   const universe = state.universe, scope = state.scopeShard.scope;
   const parents = state.shard.parents;
-  const parent=parents[parents.length-1];
-  if(parent?.id&&(universe.nodes.get(scope)?.attrs?.presentation_group||universe.nodes.get(parent.id)?.attrs?.presentation_group)){
+  const immediate=parents.at(-1),parent=parents.findLast(entry=>!universe.regions.has(entry.id));
+  if(parent?.id&&(universe.nodes.get(scope)?.attrs?.presentation_group||universe.nodes.get(immediate.id)?.attrs?.presentation_group)){
     universe.expanded.delete(scope);flyToNode(parent.id,false);return;
   }
-  if (parents.length && await openScope(parents[parents.length - 1].file) && state.universe === universe) {
+  if (parent && await openScope(parent.file) && state.universe === universe) {
     if (scope !== universe.root) universe.expanded.delete(scope);
     refreshMap();
   }
@@ -757,7 +757,11 @@ function renderSelectionDetails(panel,item,projectContext,configurationInspectio
     const entries = Object.entries(item.attrs || {}), isAnalysis = ([name]) => name === 'analysis' || name === 'ownership' || name.endsWith('_analysis');
     attributes(list, Object.fromEntries(entries.filter(isAnalysis)));
     panel.append(list);
-    if(item.attrs?.source_file)renderFileSymbols(panel,item);
+    if(item.attrs?.source_file){
+      renderSymbols(panel,'Definitions in this file',item.attrs.source_definitions||[]);
+      renderSymbols(panel,'Declarations in this file',item.attrs.source_declarations||[]);
+    }
+    if(item.level==='class'||item.level==='enum')renderSymbols(panel,'Members',state.universe.childIds(item.id));
     panel.append(el('h3','Relationships',{class:'inspection-section-title'}));
     renderConnections(panel, item);
     const primary=new Set(['signature','type_signature','qualified','declaration','definition_location','declaration_kind',
@@ -787,28 +791,23 @@ function renderSelectionDetails(panel,item,projectContext,configurationInspectio
   } else appendReferences(panel, item.refs || [item]);
 }
 
-function renderFileSymbols(panel,item){
-  const definitions=item.attrs.source_definitions||[],declarations=item.attrs.source_declarations||[];
-  panel.append(el('p','Open a definition to explore its existing class or function.',{class:'muted'}));
-  for(const [name,ids] of [['Definitions in this file',definitions],['Declarations in this file',declarations]]){
-    if(!ids.length)continue;
-    panel.append(el('h3',`${name} (${ids.length})`));
-    const entries=el('div',null,{class:'file-symbols'});let offset=0;
-    const more=el('button','Show more symbols',{type:'button'});
-    const append=()=>{
-      const limit=Math.min(ids.length,offset+40);
-      for(;offset<limit;offset++){
-        const id=ids[offset],node=state.universe.nodes.get(id);
-        if(!node)continue;
-        const qualified=node.attrs?.qualified||node.label,owner=state.universe.nodes.get(node.parent);
-        const button=el('button',null,{type:'button','data-symbol':id,title:qualified,'aria-label':qualified});
-        button.append(el('strong',node.label));if(owner)button.append(el('small',owner.label));
-        button.onclick=()=>flyToNode(id);entries.append(button);
-      }
-      more.hidden=offset>=ids.length;
-    };
-    more.onclick=append;append();panel.append(entries,more);
-  }
+function renderSymbols(panel,name,ids){
+  if(!ids.length)return;
+  panel.append(el('h3',`${name} (${ids.length})`));
+  const entries=el('div',null,{class:'file-symbols'});let offset=0;
+  const more=el('button','Show more symbols',{type:'button'});
+  const append=()=>{
+    const limit=Math.min(ids.length,offset+40);
+    for(;offset<limit;offset++){
+      const id=ids[offset],node=state.universe.nodes.get(id);
+      const qualified=node.attrs?.qualified||node.label,owner=state.universe.nodes.get(node.parent);
+      const button=el('button',null,{type:'button','data-symbol':id,title:qualified,'aria-label':qualified,translate:'no'});
+      button.append(el('strong',node.label));if(owner)button.append(el('small',owner.label));
+      button.onclick=()=>flyToNode(id);entries.append(button);
+    }
+    more.hidden=offset>=ids.length;
+  };
+  more.onclick=append;append();panel.append(entries,more);
 }
 
 function renderProjectDetails(panel,node) {

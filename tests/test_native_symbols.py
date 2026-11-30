@@ -285,6 +285,129 @@ class NativeSymbols(unittest.TestCase):
         self.assertEqual((calls[0]['source'],calls[0]['target']),(node['id'],node['id']))
         self.assertFalse(calls[0].get('internal_to_owner',False))
 
+    def test_nested_enums_and_values_keep_their_owners_and_references(self):
+        header = self.directory / 'Public/Mode.h'
+        header.parent.mkdir()
+        header.write_text('namespace Demo { struct Device { enum class Mode : unsigned; '
+                          'Mode Run() const; enum { Marker = 3 }; }; '
+                          'enum class Device::Mode : unsigned { Off, On }; }\n')
+        self.source.write_text('#include "Public/Mode.h"\n'
+                               'Demo::Device::Mode Demo::Device::Run() const { return Mode::On; }\n')
+        result = self.normalize([self.index()])
+        nodes = {node['label']: node for node in result['nodes']}
+        device, mode = nodes['Device'], nodes['Mode']
+        self.assertEqual((mode['level'], mode['parent']), ('enum', device['id']))
+        self.assertEqual(mode['attrs']['qualified'], 'Demo::Device::Mode')
+        self.assertEqual(mode['attrs']['source_partition']['file']['path'], 'Source/Sample/Public/Mode.h')
+        for name in ('Off', 'On'):
+            self.assertEqual((nodes[name]['level'], nodes[name]['parent']), ('enumerator', mode['id']))
+        anonymous = next(node for node in result['nodes'] if node['id'] == nodes['Marker']['parent'])
+        self.assertEqual((anonymous['level'], anonymous['parent']), ('enum', device['id']))
+        self.assertEqual(nodes['Run']['parent'], device['id'])
+        self.assertTrue(any(edge['source'] == nodes['Run']['id'] and edge['target'] == nodes['On']['id']
+                            and edge['type'] == 'uses.value' for edge in result['edges']))
+
+    def test_block_local_enum_references_retain_distinct_declarations(self):
+        self.source.write_text(
+            'int Compute() {\n'
+            '  int total = 0;\n'
+            '  { enum class Mode { Value = 1 }; total += int(Mode::Value); }\n'
+            '  { enum class Mode { Value = 2 }; total += int(Mode::Value); }\n'
+            '  { enum { Item = 3 }; total += Item; }\n'
+            '  { enum { Item = 4 }; total += Item; }\n'
+            '  return total;\n'
+            '}\n')
+        result = self.normalize([self.index()])
+        nodes = {node['id']: node for node in result['nodes']}
+        source = next(node for node in nodes.values() if node['label'] == 'Compute')
+        values = {node['source']['line']: node for node in nodes.values() if node['level'] == 'enumerator'}
+        self.assertEqual({line: node['label'] for line, node in values.items()},
+                         {3: 'Value', 4: 'Value', 5: 'Item', 6: 'Item'})
+        self.assertEqual(len({node['parent'] for node in values.values()}), 4)
+        self.assertTrue(all(nodes[node['parent']]['parent'] == source['id'] for node in values.values()))
+        uses = [edge for edge in result['edges'] if edge['type'] == 'uses.value']
+        self.assertEqual({edge['attrs']['location']['line']: edge['target'] for edge in uses},
+                         {line: node['id'] for line, node in values.items()})
+        for edge in uses:
+            declaration = edge['attrs']['target_declaration']
+            self.assertEqual(declaration['id'], edge['target'])
+            self.assertEqual(declaration['location'], nodes[edge['target']]['source'])
+
+    def test_enum_identity_uses_macro_expansion_location_when_spelling_is_shared(self):
+        self.source.write_text(
+            '#define DECLARE_MODE enum class Mode { Value }; total += int(Mode::Value);\n'
+            'int Compute() {\n'
+            '  int total = 0;\n'
+            '  { DECLARE_MODE }\n'
+            '  { DECLARE_MODE }\n'
+            '  return total;\n'
+            '}\n')
+        result = self.normalize([self.index()])
+        enums = {node['id'] for node in result['nodes'] if node['level'] == 'enum' and node['label'] == 'Mode'}
+        values = {node['id']: node for node in result['nodes'] if node['level'] == 'enumerator'}
+        self.assertEqual(len(enums), 2)
+        self.assertEqual({node['parent'] for node in values.values()}, enums)
+        uses = [edge for edge in result['edges'] if edge['type'] == 'uses.value']
+        self.assertEqual({edge['attrs']['location']['line'] for edge in uses}, {4, 5})
+        self.assertEqual({edge['target'] for edge in uses}, values.keys())
+
+    def test_enum_identity_separates_anonymous_namespaces_and_reuses_shared_declarations(self):
+        header = self.directory / 'SharedEnums.h'
+        header.write_text('enum class PublicMode : unsigned;\n'
+                          'namespace { enum class SharedHeader { Entry }; }\n')
+        paths = [self.directory / folder / 'Enums.cpp' for folder in ('Left', 'Right')]
+        for source, function in zip(paths, ('LeftMode', 'RightMode')):
+            source.parent.mkdir()
+            forward = 'namespace { enum class SharedHeader; }\n' if function == 'LeftMode' else ''
+            source.write_text(forward + '#include "SharedEnums.h"\n'
+                              'namespace { enum class LocalMode { Value }; }\n'
+                              f'int {function}() {{ return int(LocalMode::Value) + int(SharedHeader::Entry); }}\n')
+        with paths[0].open('a') as source:
+            source.write('enum class PublicMode : unsigned { Ready };\n'
+                         'PublicMode PublicValue() { return PublicMode::Ready; }\n')
+        separate_forward = self.directory / 'SeparateForward.cpp'
+        separate_forward.write_text('enum class PublicMode : unsigned;\n'
+                                    'unsigned PublicSize() { return sizeof(PublicMode); }\n')
+
+        result = self.normalize([self.index(source) for source in [*paths, separate_forward]])
+        nodes = {node['id']: node for node in result['nodes']}
+        def named(name):
+            return [node for node in nodes.values() if node['label'] == name]
+
+        self.assertEqual(len(named('LocalMode')), 2)
+        self.assertEqual(len({node['parent'] for node in named('LocalMode')}), 2)
+        self.assertEqual(len(named('PublicMode')), 1)
+        self.assertTrue(named('PublicMode')[0]['attrs']['definition'])
+        self.assertTrue(any(edge['type'] == 'uses.type' and edge['target'] == named('PublicMode')[0]['id']
+                            and edge['attrs']['location']['path'].endswith('SeparateForward.cpp') for edge in result['edges']))
+        self.assertEqual(len(named('Ready')), 1)
+        self.assertEqual(len(named('SharedHeader')), 1)
+        self.assertEqual(len(named('Entry')), 1)
+        targets = {(Path(edge['attrs']['location']['path']).parent.name, nodes[edge['target']]['label']): edge['target']
+                   for edge in result['edges'] if edge['type'] == 'uses.value'}
+        for folder in ('Left', 'Right'):
+            self.assertEqual(Path(nodes[targets[folder, 'Value']]['source']['path']).parent.name, folder)
+            self.assertEqual(targets[folder, 'Entry'], named('Entry')[0]['id'])
+
+    def test_shared_internal_enum_forward_declaration_keeps_distinct_definitions(self):
+        (self.directory / 'Forward.h').write_text('namespace { enum class Mode : unsigned; }\n')
+        paths = [self.directory / name for name in ('Left.cpp', 'Right.cpp')]
+        for number, source in enumerate(paths):
+            source.write_text('#include "Forward.h"\n'
+                              f'unsigned Size{number}() {{ return sizeof(Mode); }}\n'
+                              f'namespace {{ enum class Mode : unsigned {{ Value = {number} }}; }}\n'
+                              f'unsigned Run{number}() {{ return unsigned(Mode::Value); }}\n')
+        result = self.normalize([self.index(source) for source in paths])
+        enums = {node['source']['path']: node for node in result['nodes'] if node['level'] == 'enum'}
+        values = {node['source']['path']: node for node in result['nodes'] if node['level'] == 'enumerator'}
+        self.assertEqual(set(enums), {'Source/Sample/Left.cpp', 'Source/Sample/Right.cpp'})
+        self.assertEqual({path: node['parent'] for path, node in values.items()},
+                         {path: node['id'] for path, node in enums.items()})
+        for kind, line, definitions in [('uses.type', 2, enums), ('uses.value', 4, values)]:
+            edges = {edge['attrs']['location']['path']: edge['target'] for edge in result['edges']
+                     if edge['type'] == kind and edge['attrs']['location']['line'] == line}
+            self.assertEqual(edges, {path: node['id'] for path, node in definitions.items()})
+
     def test_dependent_overload_candidates_are_not_confirmed_calls(self):
         self.source.write_text('struct Left {}; struct Right {};\n'
             'bool operator==(const Left&, int); bool operator==(const Right&, int);\n'

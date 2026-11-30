@@ -30,7 +30,7 @@ class NativeHealth(unittest.TestCase):
         (self.workspace.root/'tools/health/cpd').mkdir(parents=True)
         build_fixture.BuildContext.receipt(self,'SampleProjectEditor','Development')
         folder=self.project/'Source/SampleProject'
-        (folder/'SampleTypes.h').write_text('struct SampleRecord {int value;};\n')
+        (folder/'SampleTypes.h').write_text('struct SampleRecord {enum class Mode {Off, On}; int value;};\n')
         for name in ('First','Second'):
             (folder/(name+'.cpp')).write_text('#include "SampleTypes.h"\nint Read'+name+'(int value) { int total=0;'+
                 ''.join(f'total+=value*{i};' for i in range(1,9))+'return total;}\n')
@@ -96,6 +96,9 @@ class NativeHealth(unittest.TestCase):
         graph=json.loads((first/'graph.json').read_text())
         self.assertTrue(any(n['level']=='class' and n['label']=='SampleRecord' for n in graph['nodes']))
         self.assertTrue(any(n['level']=='function' and n['label']=='ReadFirst' for n in graph['nodes']))
+        self.assertTrue({'enum', 'enumerator'} <= set(manifest['levels']))
+        mode = next(node for node in graph['nodes'] if node['level']=='enum' and node['label']=='Mode')
+        self.assertEqual({node['label'] for node in graph['nodes'] if node['parent']==mode['id']}, {'Off', 'On'})
         data=health.load(first,manifest,graph['nodes']);self.assertEqual(data['minimum_tokens'],50)
         self.assertTrue(data['groups'])
         self.assertEqual(manifest['coverage']['acquisition']['source-duplication']['mode'],'auto')

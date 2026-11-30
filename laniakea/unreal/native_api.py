@@ -83,6 +83,8 @@ class Library:
         self._bind("getCursorSpelling", String, [Cursor])
         self._bind("getCursorDisplayName", String, [Cursor])
         self._bind("getCursorLocation", Location, [Cursor])
+        self._bind("getCanonicalCursor", Cursor, [Cursor])
+        self._bind("getCursorLinkage", I, [Cursor])
         self._bind("getCursorSemanticParent", Cursor, [Cursor])
         self._bind("getCursorLexicalParent", Cursor, [Cursor])
         self._bind("getCursorType", Type, [Cursor])

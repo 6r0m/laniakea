@@ -18,11 +18,15 @@ const DeclarationContext = (() => {
     const properties=[attrs.access,...['static','virtual','const'].filter(name=>attrs[name]===true)].filter(Boolean);
     if(properties.length)context.push(properties.join(' / '));
     if(attrs.member_counts){
-      const members=attrs.member_counts,total=values=>Object.values(values||{}).reduce((sum,n)=>sum+n,0);
-      context.push(`${total(members.fields)} observed fields / ${total(members.callables)} observed callables`);
-      const access=new Map();
-      for(const group of Object.values(members))for(const [name,n] of Object.entries(group))access.set(name,(access.get(name)||0)+n);
-      if(access.size)context.push('Observed member access: '+[...access].map(([name,n])=>`${n} ${name}`).join(' / '));
+      const fields=Object.entries(attrs.member_counts.fields||{});
+      const callables=map.childIds(node.id).map(id=>map.nodes.get(id)).filter(child=>child.level==='function');
+      context.push(`${fields.reduce((sum,[,count])=>sum+count,0)} observed fields / ${callables.length} recorded callables`);
+      const access=new Map(fields);
+      for(const child of callables){
+        const name=child.attrs?.access||'unknown';
+        access.set(name,(access.get(name)||0)+1);
+      }
+      if(access.size)context.push('Member access: '+[...access].map(([name,n])=>`${n} ${name}`).join(' / '));
       context.push('Fields are summarized, not individual stars. Observed members are not exhaustive coverage.');
     }
     if(attrs.declaration_origin)context.push('Declaration origin: '+attrs.declaration_origin);

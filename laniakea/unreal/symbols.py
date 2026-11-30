@@ -11,10 +11,13 @@ from . import graph
 from .external import SourceLocations
 from .commands import remap
 
+LEVELS = ["namespace", "class", "function", "enum", "enumerator"]
+
 EDGE_TYPES = [
     {"id": "calls", "label": "calls (statically resolved)", "status": "resolved"},
     {"id": "uses.function", "label": "function reference", "status": "resolved"},
     {"id": "uses.type", "label": "type reference", "status": "resolved"},
+    {"id": "uses.value", "label": "enum value reference", "status": "resolved"},
     {"id": "inherits", "label": "inherits", "status": "resolved"},
     {"id": "overrides", "label": "overrides", "status": "resolved"},
 ]
@@ -98,7 +101,7 @@ def merge(built, batches, project, copy, engine, exported, generated_owners=None
 
     ids = {}
     for usr, symbol in facts.items():
-        if symbol["level"] not in {"class", "function"} or not authored(symbol):
+        if symbol["level"] not in LEVELS or symbol["level"] == "namespace" or not authored(symbol):
             continue
         identity = node_id(usr)
         if identity in builder.nodes:
@@ -294,7 +297,7 @@ def merge(built, batches, project, copy, engine, exported, generated_owners=None
             raise LaniakeaError("a compiler reference acquired an external source owner")
         symbol = facts.get(reference["target"], {})
         kind = ("calls" if reference["call_confirmed"] else
-                "uses.function" if symbol.get("level") == "function" else "uses.type")
+                {"function":"uses.function", "enumerator":"uses.value"}.get(symbol.get("level"), "uses.type"))
         location = {"root": "project", "path": graph._relative(original(reference["file"]), project_root),
                     "line": reference["line"]}
         key = (kind, source, target, location["path"], location["line"], reference["column"], symbol.get('original_usr',reference["target"]))
@@ -314,7 +317,7 @@ def merge(built, batches, project, copy, engine, exported, generated_owners=None
                                              "dispatch": "virtual target declaration" if reference["role"] & 64 else "static",
                                              "implicit": reference["implicit"]}}
         if source == target and (reference["source"] not in ids or reference["target"] not in ids
-                                 or (kind == "uses.type" and symbol.get("level") == "class")):
+                                 or (kind == "uses.type" and symbol.get("level") in {"class", "enum"})):
             builder.edges[identity]["internal_to_owner"] = True
     if 'external:cpp' in builder.nodes and not any(n['parent']=='external:cpp' for n in builder.nodes.values()) and \
             not any('external:cpp' in (e['source'],e['target']) for e in builder.edges.values()):

@@ -30,7 +30,7 @@ def annotate(nodes):
         attrs=node.setdefault('attrs',{})
         if node['level'] in {'module','namespace'}:
             attrs['source_sections']=True
-        if node['level'] not in {'class','function'}:
+        if node['level'] not in {'class','function','enum','enumerator'}:
             continue
         source=owner.get('source',{})
         root=tuple(p.casefold() for p in PurePosixPath(source['path']).parent.parts) if source.get('root')=='project' else ()

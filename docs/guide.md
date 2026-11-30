@@ -114,10 +114,13 @@ location from the target declaration. Build declarations and static calls are di
 
 In `SampleGameplay`, open **Public** -> `SampleGameplayTypes.h` -> `FSampleGameplayProcessor` -> `Process`.
 The header exposes `FSampleProcessor` and `FSampleId` from `SampleCore`, explaining this public dependency.
-Inspect the member's declaration and definition links to reach its header and private `.cpp` implementation.
+Open a type's **Members** in Inspector **Details** to jump directly to a recorded method or nested type. Expand an
+enum to see its values on the map or open one from **Members**. Inspect a member's source links to reach its declaration
+and definition. Saved maps gain enums and values the next time the C++ check records them.
 
 Files organize navigation; namespaces and classes retain C++ ownership. A method remains one symbol across its
-header declaration and `.cpp` definition. Private helpers stay with their recorded owners and remain explorable.
+header declaration and `.cpp` definition. A file's **Definitions in this file** links to every recorded definition in that
+file context, including functions whose stars sit under their header. Private helpers remain explorable in their source context.
 **Public** and **Private implementation** describe source organization, not member access or abstract interfaces.
 Recorded signatures and access appear on hover or in Details.
 

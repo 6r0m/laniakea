@@ -258,9 +258,9 @@ test('compiler declaration context exposes kind access qualifiers and honest dat
   assert.match(run('summary.description'),/^method/);
   assert.match(run('summary.context.join(" ")'),/private.*virtual.*const/i);
   assert.match(run('summary.context.join(" ")'),/origin.*unknown/i);
-  run(`node.attrs={declaration_kind:'struct',member_counts:{fields:{public:9},callables:{}},declaration_origin:'macro expansion'};
+  run(`node.attrs={declaration_kind:'struct',member_counts:{fields:{public:9},callables:{public:2}},declaration_origin:'macro expansion'};
     summary=traceSummary(ConnectionTrace.node(state.universe,state.shard,node.id));`);
-  assert.match(run('summary.context.join(" ")'),/9 observed fields/);
+  assert.match(run('summary.context.join(" ")'),/9 observed fields \/ 0 recorded callables/);
   assert.match(run('summary.context.join(" ")'),/fields.*not.*stars/i);
   run('delete node.attrs.member_counts;summary=traceSummary(ConnectionTrace.node(state.universe,state.shard,node.id));');
   assert.doesNotMatch(run('summary.context.join(" ")'),/0 observed fields/);

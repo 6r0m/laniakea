@@ -66,7 +66,7 @@ calling down first.
 | optional input | check enabled |
 |---|---|
 | `LANIAKEA_TEST_ENGINE=<engine root>` | Real-engine integration when the sample's engine does not otherwise resolve |
-| `LANIAKEA_TEST_LIBCLANG=<libclang.dll>` | Pinned LLVM 21.1.8 class/function, call-role, inheritance, override, ownership and edit regressions |
+| `LANIAKEA_TEST_LIBCLANG=<libclang.dll>` | Pinned LLVM 21.1.8 class, callable, enum, call-role, inheritance, override, ownership and edit regressions |
 | `LANIAKEA_TEST_CLANG_COMPILER=<clang-cl.exe>` | Native preprocessing cache, negative header probes and Windows response-file regressions |
 | `LANIAKEA_TEST_CLANGD_INDEXER=<clangd-indexer.exe>` | Pinned 21.1.8 compiler-argument/adjacent-PCH regression; not the production symbol extractor |
 | `LANIAKEA_TEST_CPD=<workspace>/tools/health/cpd` | Real pinned CPD matches/ranges, token identity, scope, corpus edits, reuse and refusal; offline reinstall also runs when the registered JDK compiler is available |

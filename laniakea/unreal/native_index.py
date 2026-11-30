@@ -12,8 +12,15 @@ from .native_api import Callbacks, Cursor, Declaration, I, Library, Location, P,
 
 CLASSES = {2, 3, 4, 31, 32}
 FUNCTIONS = {8, 21, 24, 25, 26, 30}
-CONTAINERS = CLASSES | FUNCTIONS | {22}
-KINDS = {2:"struct",3:"union",4:"class",8:"function",21:"method",22:"namespace",
+ENUM, ENUMERATOR = 5, 7
+INTERNAL_LINKAGES = {2, 3}
+EXTERNAL_LINKAGE = 4
+TYPES = CLASSES | {ENUM}
+LEVELS = {**dict.fromkeys(CLASSES, 'class'), **dict.fromkeys(FUNCTIONS, 'function'),
+          ENUM:'enum', ENUMERATOR:'enumerator', 22:'namespace'}
+CONTAINERS = TYPES | FUNCTIONS | {22}
+REFERENCE_TARGETS = TYPES | FUNCTIONS | {ENUMERATOR}
+KINDS = {2:"struct",3:"union",4:"class",ENUM:"enum",ENUMERATOR:"enum value",8:"function",21:"method",22:"namespace",
          24:"constructor",25:"destructor",26:"conversion function",30:"function template",
          31:"class template",32:"class template specialization",6:"field",9:"variable"}
 DECL_CALLBACK = c.CFUNCTYPE(None, P, c.POINTER(Declaration))
@@ -29,6 +36,7 @@ def extract(library, command, project):
     project = os.path.normcase(os.path.abspath(project)).rstrip("\\/") + os.sep
     symbols, refs, relations, files, exceptions, excluded, evaluated_calls = {}, [], [], {}, [], {}, {}
     declared_types = {}
+    enum_source_ids, internal_enums = {}, {}
 
     def location(loc, indexed=False):
         file, line, column, offset = P(), U(), U(), U()
@@ -48,10 +56,47 @@ def extract(library, command, project):
     def logical(file):
         return os.path.normcase(os.path.relpath(file, project) if is_project(file) else file).replace("\\", "/")
 
+    def enum_source_identity(cursor):
+        loc = api.getCursorLocation(cursor)
+        sites = tuple(dict.fromkeys((logical(file), offset)
+                                    for file, _, _, offset in (location(loc), location_expansion(loc)) if file))
+        usr = api.string(api.getCursorUSR(cursor))
+        if not sites or not usr:
+            raise LaniakeaError('compiler did not identify the source declaration of an enum')
+        return f'enum:{sites!r}|{usr}'
+
+    def enum_value_identity(owner, name):
+        return f'enum-value:{(owner, name)!r}'
+
+    def local_enum_identity(cursor):
+        canonical = api.getCanonicalCursor(cursor)
+        key = tuple(canonical.data)
+        if key not in enum_source_ids:
+            identity = None
+            linkage = api.getCursorLinkage(canonical)
+            if linkage != EXTERNAL_LINKAGE:
+                # Local enum USRs can repeat across scopes. Canonical cursors keep their redeclarations together.
+                identity = enum_source_identity(canonical)
+                if linkage in INTERNAL_LINKAGES:
+                    internal_enums[identity] = canonical
+            enum_source_ids[key] = identity
+        return enum_source_ids[key]
+
     def cursor_identity(cursor, file):
         usr = api.string(api.getCursorUSR(cursor))
         if not usr:
             return None
+        if cursor.kind == ENUM:
+            identity = local_enum_identity(cursor)
+            if identity is not None:
+                return identity
+        if cursor.kind == ENUMERATOR:
+            owner = api.getCursorSemanticParent(cursor)
+            if owner.kind != ENUM:
+                raise LaniakeaError('compiler enum value is missing its enum owner')
+            identity = local_enum_identity(owner)
+            if identity is not None:
+                return enum_value_identity(identity, api.string(api.getCursorSpelling(cursor)))
         # Clang's file-local USRs can contain only a basename. Keep equal basenames in different files distinct.
         if usr.startswith("c:") and not usr.startswith("c:@"):
             usr = logical(file) + "|" + usr
@@ -72,7 +117,7 @@ def extract(library, command, project):
         if not usr:
             return None
         old=symbols.get(usr)
-        if cursor.kind in CLASSES and not definition and usr not in declared_types:
+        if cursor.kind in TYPES and not definition and usr not in declared_types:
             declared_types[usr]=Cursor.from_buffer_copy(cursor)
         here={"file":file,"line":line,"column":column}
         if old is not None and cursor.kind==22:
@@ -82,7 +127,7 @@ def extract(library, command, project):
             old.setdefault('declaration',here)
         if old is not None and not definition:
             return usr
-        level = "class" if cursor.kind in CLASSES else "function" if cursor.kind in FUNCTIONS else "namespace" if cursor.kind==22 else "other"
+        level = LEVELS.get(cursor.kind, 'other')
         parent = api.getCursorSemanticParent(cursor)
         qualified = []
         immediate = None
@@ -116,13 +161,13 @@ def extract(library, command, project):
         value['declaration_origin']='macro expansion' if location(loc)!=location_expansion(loc) else 'unknown'
         if definition is False:
             value['declaration']=here
-        if cursor.kind in CLASSES and definition:
+        if cursor.kind in TYPES and definition:
             value['declaration']=here
         if cursor.kind==22:
             value['locations']=old['locations'] if old else [here]
         if old:
             for name in ('declaration','lambda_name'):
-                if name=='declaration' and cursor.kind in CLASSES and definition:
+                if name=='declaration' and cursor.kind in TYPES and definition:
                     continue
                 if name in old:
                     value[name]=old[name]
@@ -148,6 +193,32 @@ def extract(library, command, project):
         file,line,column,offset=P(),U(),U(),U()
         api.getExpansionLocation(loc,c.byref(file),c.byref(line),c.byref(column),c.byref(offset))
         return (api.string(api.getFileName(file)) if file else '',line.value,column.value,offset.value)
+
+    def finalize_enum_identities():
+        # A shared internal forward declaration can have a different definition in each translation unit.
+        # Index callbacks may encounter the forward declaration before its definition is available.
+        renamed = {}
+        for usr, canonical in internal_enums.items():
+            definition = api.getCursorDefinition(canonical)
+            if definition.kind == ENUM and definition.data[0] != canonical.data[0]:
+                identity = enum_source_identity(definition)
+                if identity != usr:
+                    renamed[usr] = identity
+        if not renamed:
+            return
+        for symbol in symbols.values():
+            if symbol['level'] == 'enumerator' and symbol['parent'] in renamed:
+                renamed[symbol['usr']] = enum_value_identity(renamed[symbol['parent']], symbol['name'])
+        destinations = set(renamed.values())
+        if len(destinations) != len(renamed) or (destinations & symbols.keys()) - renamed.keys():
+            raise LaniakeaError('compiler enum definition identity collision')
+        for symbol in symbols.values():
+            for field in ('usr', 'parent'):
+                symbol[field] = renamed.get(symbol[field], symbol[field])
+        for records in (refs, relations):
+            for record in records:
+                for field in ('source', 'target'):
+                    record[field] = renamed.get(record[field], record[field])
 
     @VISITOR
     def unevaluated(cursor, _parent, _data):
@@ -201,7 +272,7 @@ def extract(library, command, project):
                     unevaluated(initializer, item.cursor, None)
                     api.visitChildren(initializer, c.cast(unevaluated, P), None)
             member=item.cursor.kind in {6,9} and api.getCursorSemanticParent(item.cursor).kind in CLASSES
-            if item.cursor.kind not in CONTAINERS and not member:
+            if item.cursor.kind not in LEVELS and not member:
                 return
             identity = metadata(item.cursor, bool(item.definition))
             if not identity:
@@ -235,7 +306,7 @@ def extract(library, command, project):
     def reference(_data, pointer):
         try:
             item = pointer.contents
-            if not item.target or item.target.contents.cursor.kind not in CLASSES | FUNCTIONS:
+            if not item.target or item.target.contents.cursor.kind not in REFERENCE_TARGETS:
                 return
             file, line, column, offset = location(item.location, indexed=True)
             if not is_project(file):
@@ -306,8 +377,9 @@ def extract(library, command, project):
             if symbols[usr]['definition']:
                 continue
             definition=api.getCursorDefinition(cursor)
-            if definition.kind in CLASSES and metadata(definition,True)!=usr:
+            if definition.kind in TYPES and metadata(definition,True)!=usr:
                 raise LaniakeaError('compiler definition changed an observed type identity')
+        finalize_enum_identities()
     finally:
         if translation_unit:
             api.disposeTranslationUnit(translation_unit)

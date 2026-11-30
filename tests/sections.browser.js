@@ -64,7 +64,8 @@ async page=>{
     await page.evaluate(id=>{state.universe.expanded.delete(id);flyToNode(id);},header);await settle();
     await page.waitForFunction(()=>!state.referencePages.pending.size);
     check(await page.locator('#details .connections li').count()>0,'Header exact-reference pages did not load');
-    check(await page.locator('#details a[href*="SampleFixture.h:1"]').count()===1,'Header source link lost its recorded file');
+    const source=page.locator('#details').getByRole('link',{name:'Open source',exact:true});
+    check((await source.getAttribute('href'))?.endsWith('SampleFixture.h:1'),'Header source link lost its recorded file');
     check(/source file/.test(await page.locator('#details').innerText()),'Header has no source-container explanation');
     await page.getByRole('button',{name:'Expand constellation',exact:true}).focus();await page.keyboard.press('Enter');await settle();
     check(await page.evaluate(id=>state.universe.expanded.has(id)&&state.cy.getElementById('folder:Sample').length,header),

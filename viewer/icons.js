@@ -11,6 +11,7 @@ const NodeIcons=(()=>{
     struct:'<path d="M18 6C15 2 5 3 5 8c0 6 14 2 14 8 0 5-10 6-14 2"/>',
     union:'<path d="M5 4v10c0 9 14 9 14 0V4"/>',
     enum:'<path d="M18 4H6v16h12M6 12h10"/>',
+    enumerator:'<path d="m6 7 6 10 6-10"/>',
     interface:'<path d="M6 4h12m-6 0v16m-6 0h12"/>',
     function:'<path d="M11 4H9c-2 0-3 2-3 4v10c0 2-1 3-3 3m0-11h8m5-4c-4 4-4 8 0 12m3-12c4 4 4 8 0 12"/>',
     lambda:'<path d="M8 4H4v16h4m8-16h4v16h-4m-7-8h6"/>',
@@ -125,7 +126,7 @@ const NodeIcons=(()=>{
   }
   function update(cy,map,scope,level,zoom,palette){
     const owner=map.nodes.get(scope),detail=owner&&(owner.attrs?.source_sections||owner.attrs?.presentation_group||
-      ['class','namespace','function'].includes(owner.level));
+      ['class','namespace','function','enum'].includes(owner.level));
     for(const node of cy.nodes()){
       if(!node.data('iconKind'))continue;
       const local=detail&&map.contains(scope,node.id()),visible=local||level>=0.12&&2*(map.radii.get(node.id())||0)*level>=8;

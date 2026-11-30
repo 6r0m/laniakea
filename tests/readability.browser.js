@@ -63,10 +63,18 @@ async page => {
   await page.locator('#find').fill('');
   await page.evaluate(()=>{flyToNode('surface',false);state.universe.expanded.add('surface');refreshMap();frameNode('surface');});
   await frames();
-  check(await page.evaluate(()=>state.universe.childIds('surface').every(id=>state.visibleLabels.has(id)&&
-    state.cy.getElementById(id).style('label')===state.universe.nodes.get(id).label)),
-    'Compact public surface must show all complete declaration names');
-  const header=await page.evaluate(()=>state.universe.childIds('surface').find(id=>state.universe.nodes.get(id).label==='SampleResults.h'));
+  const header=await page.evaluate(()=>{
+    const map=state.universe,sections=map.childIds('surface');
+    const publicRegion=sections.find(id=>map.regions.has(id)&&map.nodes.get(id).attrs.source_private===false);
+    const privateRegion=sections.find(id=>map.regions.has(id)&&map.nodes.get(id).attrs.source_private===true);
+    if(!publicRegion||!privateRegion)throw Error('Public and private regions must both be present');
+    const files=map.childIds(publicRegion);
+    if(![publicRegion,privateRegion,...files].every(id=>state.visibleLabels.has(id)&&
+      state.cy.getElementById(id).style('label')===map.nodes.get(id).label)){
+      throw Error('Compact public surface must show the region and complete file names');
+    }
+    return files.find(id=>map.nodes.get(id).label==='SampleResults.h');
+  });
   check(header,'Recorded header is missing from the public surface');
   await page.evaluate(id=>flyToNode(id),header);await frames();
   check(/source file/.test(await page.locator('#details').innerText()),'Header is not identified as source context');
@@ -104,7 +112,7 @@ async page => {
   await page.evaluate(()=>flyToNode('data'));
   await page.waitForFunction(()=>!state.flight&&state.selection?.id==='data');
   check(/struct/.test(await page.locator('#details').innerText())&&
-    /2 observed fields \/ 0 observed callables/.test(await page.locator('#details').innerText())&&
+    /2 observed fields \/ 0 recorded callables/.test(await page.locator('#details').innerText())&&
     /not individual stars/.test(await page.locator('#details').innerText()),'Data-only type looks empty or has the wrong kind');
   await page.locator('#clear').click();
   await page.evaluate(()=>{state.universe.expanded=new Set(['root']);flyToNode('module',false);

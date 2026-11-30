@@ -2,6 +2,10 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {Universe}=require('../viewer/universe.js');
+const sourceRegion=(map,owner,isPrivate)=>map.childIds(owner).find(id=>{
+  const attrs=map.nodes.get(id).attrs;
+  return attrs?.source_region&&attrs.source_private===isPrivate;
+});
 function fixture(){
   const node=(id,parent,attrs={})=>({id,parent,label:id,level:id==='root'?'project':'class',status:'in-target',boundary:false,attrs});
   const partition=(folders=[])=>({id:'private',label:'Private implementation',collapsed:true,folders});
@@ -14,6 +18,51 @@ function fixture(){
     edges:[{id:'use',source:'method',target:'helper',type:'calls',count:3},
       {id:'check',source:'test',target:'api',type:'calls',count:2}]};
 }
+
+test('a namespace file lists its definitions even when their stars live under a header',()=>{
+  const graph=require('../fixtures/namespace-files.graph.json');
+  const topology=structuredClone(graph);
+  const at=id=>topology.nodes.findIndex(n=>n.id===id);
+  const path='Source/Sample/Private/API.cpp';
+  topology.nodes.push({...topology.nodes[at('helper')],id:'local',label:'Local',source:{root:'project',path,line:6}});
+  topology.nodes.push({...topology.nodes[at('scope')],id:'unrelated-scope',label:'Other'});
+  topology.nodes.push({...topology.nodes[at('build')],id:'unrelated',parent:'unrelated-scope',label:'Unrelated'});
+  topology.files=[{owner:at('module'),root:'project',path,declarations:[at('local')],
+    definitions:['build','local','unrelated'].map(at)}];
+  topology.edges=[];
+  const map=new Universe(topology);
+  const file=[...map.nodes.values()].find(n=>n.attrs?.source_owner==='scope'&&n.source?.path===path);
+  assert.ok(file);
+  assert.deepEqual(map.childIds(file.id),['local']);
+  assert.deepEqual(file.attrs.source_declarations,['local']);
+  assert.deepEqual(file.attrs.source_definitions,['build','local']);
+  assert.equal(map.nodes.get('build').parent,'scope');
+  assert.notEqual(map.viewParents.get('build'),file.id);
+});
+
+test('a mixed namespace separates identically named folders into labeled source regions',()=>{
+  const graph=fixture();
+  const nodes=Object.fromEntries(graph.nodes.map(node=>[node.id,node]));
+  nodes['shared'].level='namespace';
+  nodes['public-type'].attrs.source_partition={id:'public',label:'Public',collapsed:false,folders:['Relay']};
+  nodes['private-type'].attrs.source_partition.folders=['Relay'];
+  graph.edges.push({id:'cross-region',source:'private-type',target:'public-type',type:'uses.type',count:1});
+
+  const map=new Universe(graph);map.place({},'auto');
+  map.reveal('shared');map.expanded.add('shared');
+  const view=map.project();
+  const regions=map.childIds('shared');
+  assert.deepEqual(regions.map(id=>map.nodes.get(id).label),['Public','Private implementation']);
+  assert.ok(regions.every(id=>map.regions.has(id)&&view.expanded.has(id)&&view.nodes.some(node=>node.id===id)));
+  const folders=regions.map(id=>map.childIds(id)[0]);
+  assert.deepEqual(folders.map(id=>map.nodes.get(id).label),['Relay','Relay']);
+  assert.ok(map.bounds.get(regions[0]).y2<map.bounds.get(regions[1]).y1,'source bands must not overlap');
+  assert.equal(map.viewParents.get('public-type'),folders[0]);
+  assert.equal(map.viewParents.get('private-type'),folders[1]);
+  assert.ok(view.edges.some(edge=>edge.source===folders[1]&&edge.target===folders[0]));
+  assert.ok(view.edges.every(edge=>!regions.includes(edge.source)&&!regions.includes(edge.target)));
+  assert.ok(['public-type','private-type'].every(id=>map.nodes.get(id).parent==='shared'));
+});
 
 test('a multi-file namespace preserves the physical-file frontier and switches to its active context once',()=>{
   const graph=JSON.parse(require('node:fs').readFileSync(require.resolve('../fixtures/namespace-files.graph.json'),'utf8'));
@@ -121,7 +170,7 @@ test('implementation regions stay open and cpp definitions navigate to one seman
   graph.nodes.find(n=>n.id==='module').source={root:'project',path:'Source/Sample/Sample.Build.cs'};
   graph.nodes.find(n=>n.id==='helper').source={root:'project',path:'Source/Sample/Private/Helpers.cpp'};
   const map=new Universe(graph);map.reveal('api');
-  const region=map.childIds('module').find(id=>map.nodes.get(id).attrs.presentation_group);
+  const region=sourceRegion(map,'module',true);
   const view=map.project();
   assert.ok(view.expanded.has(region),'organizational region cannot collapse to a dependency bucket');
   const file=map.childIds(region).find(id=>map.nodes.get(id).source?.path.endsWith('Helpers.cpp'));
@@ -168,7 +217,7 @@ test('every hierarchy frontier routes each reference once to its visible endpoin
 });
 test('source regions fold implementation while canonical ownership and reference identities stay intact',()=>{
   const graph=fixture(),before=JSON.stringify(graph),map=new Universe(graph);
-  const group=map.childIds('module').find(id=>map.nodes.get(id).attrs.presentation_group);
+  const group=sourceRegion(map,'module',true);
   assert.ok(group,'private implementation must have a folded representative');
   assert.equal(JSON.stringify(graph),before);
   assert.equal(map.nodes.get('helper').parent,'module');
@@ -186,7 +235,7 @@ test('source regions fold implementation while canonical ownership and reference
 });
 test('region dragging saves only real pins and restores its center from those descendants',()=>{
   const map=new Universe(fixture());map.place({},'galaxy');
-  const group=map.childIds('module').find(id=>map.nodes.get(id).attrs.presentation_group),before={...map.positions.get(group)};
+  const group=sourceRegion(map,'module',true),before={...map.positions.get(group)};
   assert.ok(group);
   const patch=map.translate(group,60,20);
   assert.ok(Object.keys(patch).every(id=>map.graph.nodes.some(n=>n.id===id)));
@@ -241,7 +290,7 @@ test('source presentation keeps existing canonical pins and tolerates identifier
   map.place({auto:saved},'auto');
   for(const [id,point] of Object.entries(saved))assert.deepEqual(map.positions.get(id),point);
   assert.ok(map.childIds('module').some(id=>id.startsWith('@source-section:')));
-  assert.ok(map.childIds('module').some(id=>id.startsWith('@source-file:')));
+  assert.ok(map.childIds(sourceRegion(map,'module',false)).some(id=>id.startsWith('@source-file:')));
   for(const node of graph.nodes)for(const ancestor of map.canonicalPaths.get(node.id))assert.ok(map.contains(ancestor,node.id));
   assert.equal(map.nodes.get('public-type').parent,'shared');
 });
@@ -262,7 +311,8 @@ test('public declarations precede folded implementation regardless of compiler I
   for(const node of graph.nodes){node.id=rename(node.id);node.parent=rename(node.parent);}
   for(const edge of graph.edges){edge.source=rename(edge.source);edge.target=rename(edge.target);}
   const map=new Universe(graph),children=map.childIds('module');
-  assert.equal(map.nodes.get(children.at(-1)).attrs.presentation_group,true);
+  assert.equal(children.at(-1),sourceRegion(map,'module',true));
+  assert.ok(children.includes(sourceRegion(map,'module',false)));
 });
 
 test('one-file namespaces enter their concrete cpp file while mixed namespaces keep their real scope',()=>{
@@ -290,7 +340,7 @@ test('header regions collect recorded declarations while type members and exact 
   for(const id of ['api','shared'])graph.nodes.find(n=>n.id===id).attrs.source_partition=
     {id:'public',label:'Public headers',collapsed:false,folders:[],file};
   const before=JSON.stringify(graph),map=new Universe(graph);
-  const header=map.childIds('module').find(id=>map.nodes.get(id).attrs.source_file);
+  const header=map.childIds(sourceRegion(map,'module',false)).find(id=>map.nodes.get(id).attrs.source_file);
   assert.ok(header,'missing header constellation');
   assert.equal(map.nodes.get(header).source.path,file.path);
   assert.deepEqual(map.childIds(header).sort(),['api','shared']);
@@ -313,8 +363,9 @@ test('shared namespaces keep scoped headers and single-header scopes avoid repea
   for(const [id,file] of [['api',one],['public-type',one],['private-type',two]])
     graph.nodes.find(n=>n.id===id).attrs.source_partition={id:'public',label:'Public headers',collapsed:false,folders:[],file};
   let map=new Universe(graph);
-  const rootHeader=map.childIds('module').find(id=>map.nodes.get(id).source?.path===one.path);
-  const headers=map.childIds('shared').filter(id=>map.nodes.get(id).attrs.source_file);
+  const rootHeader=map.childIds(sourceRegion(map,'module',false)).find(id=>map.nodes.get(id).source?.path===one.path);
+  const headers=map.childIds(sourceRegion(map,'shared',false)).filter(id=>map.nodes.get(id).attrs.source_file);
+  assert.ok(rootHeader);
   assert.equal(headers.length,2);assert.ok(!headers.includes(rootHeader));
   assert.equal(map.nodes.get('shared').parent,'module');
   graph.nodes.find(n=>n.id==='shared').attrs.source_partition={id:'public',label:'Public headers',collapsed:false,folders:[],file:one};
@@ -329,8 +380,9 @@ test('public header subfolders precede Private and invalid file hints fail witho
   api.attrs.source_partition={id:'public',label:'Public headers',collapsed:false,folders:['Network'],
     file:{root:'project',path:'Source/Sample/Public/Network/API.h'}};
   const map=new Universe(graph),children=map.childIds('module');
-  assert.ok(children.findIndex(id=>map.nodes.get(id).label==='Network')<
-    children.findIndex(id=>map.nodes.get(id).label==='Private implementation'));
+  const publicRegion=sourceRegion(map,'module',false),privateRegion=sourceRegion(map,'module',true);
+  assert.ok(publicRegion&&privateRegion&&children.indexOf(publicRegion)<children.indexOf(privateRegion));
+  assert.ok(map.childIds(publicRegion).some(id=>map.nodes.get(id).label==='Network'));
   api.attrs.source_partition.file={root:'project'};const before=JSON.stringify(graph);
   assert.throws(()=>new Universe(graph),/source file/i);assert.equal(JSON.stringify(graph),before);
 });
